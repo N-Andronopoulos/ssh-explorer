@@ -1,0 +1,12 @@
+[package]
+name = "ssh-explorer-setup"
+version = "0.1.0"
+edition = "2024"
+license = "MIT"
+publish = false
+
+[dependencies]
+ssh_explorer = { path = ".." }
+windows = { version = "0.101.0", features = ["Win32_Foundation", "Win32_System_LibraryLoader", "Win32_UI_Shell", "Win32_UI_Shell_Common", "Win32_UI_WindowsAndMessaging"] }
+windows-core = "0.101.0"
+windows-registry = "0.101.0"

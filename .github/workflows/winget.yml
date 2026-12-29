@@ -1,0 +1,48 @@
+# Offers a published release to winget, as a pull request on microsoft/winget-pkgs. Runs only when
+# you start it: Actions > Winget > Run workflow. Needs the secret WINGET_TOKEN, see the README.
+name: Winget
+on:
+  workflow_dispatch:
+    inputs:
+      tag:
+        description: A published release, for example v0.1.0
+        required: true
+permissions:
+  contents: read
+jobs:
+  submit:
+    runs-on: windows-latest
+    timeout-minutes: 15
+    env:
+      TAG: ${{ inputs.tag }}
+    steps:
+      - name: Get the winget files and check the public download
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+        run: |
+          $draft = gh release view $env:TAG --json isDraft --jq .isDraft
+          if ($LASTEXITCODE) { exit $LASTEXITCODE }
+          if ($draft -ne 'false') { throw "Publish the release $env:TAG first." }
+          gh release download $env:TAG --pattern winget-manifests.zip
+          if ($LASTEXITCODE) { exit $LASTEXITCODE }
+          Expand-Archive winget-manifests.zip manifests
+          $text = Get-Content manifests/*.installer.yaml -Raw
+          $url = [regex]::Match($text, 'InstallerUrl: (\S+)').Groups[1].Value
+          $hash = [regex]::Match($text, 'InstallerSha256: (\S+)').Groups[1].Value
+          # Without signing in, as winget does.
+          Invoke-WebRequest $url -OutFile setup.exe
+          if ((Get-FileHash setup.exe).Hash -ne $hash) { throw "$url is not the file that was described." }
+      - name: Get Microsoft's submit tool
+        run: |
+          $url = 'https://github.com/microsoft/winget-create/releases/download/v1.28.1.0/wingetcreate.exe'
+          Invoke-WebRequest $url -OutFile wingetcreate.exe
+          $hash = '63D980BA79E97042395BD6EB5992C2DB9E01E9E7A8A22958A95C288F27310413'
+          if ((Get-FileHash wingetcreate.exe).Hash -ne $hash) { throw 'wingetcreate.exe is not the expected file.' }
+      - name: Check the files and open the pull request
+        env:
+          WINGET_CREATE_GITHUB_TOKEN: ${{ secrets.WINGET_TOKEN }}
+        run: |
+          if (-not $env:WINGET_CREATE_GITHUB_TOKEN) { throw 'The secret WINGET_TOKEN is missing, see the README.' }
+          ./wingetcreate.exe submit --no-open manifests
+          if ($LASTEXITCODE) { exit $LASTEXITCODE }

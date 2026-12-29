@@ -1,0 +1,36 @@
+# A tag such as v0.1.0 makes a draft release. It stays private until you publish it on GitHub.
+name: Release
+on:
+  push:
+    tags: ['v*']
+permissions:
+  contents: read
+jobs:
+  check:
+    uses: ./.github/workflows/check.yml
+  release:
+    needs: check
+    runs-on: windows-latest
+    timeout-minutes: 30
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          persist-credentials: false
+      - name: Rust
+        run: |
+          rustup update stable --no-self-update
+          rustup default stable
+      - name: Build
+        run: ./scripts/build.ps1
+      - name: Make the winget files (stops if the tag and version differ)
+        run: ./scripts/winget.ps1 -Repository $env:GITHUB_REPOSITORY -Tag $env:GITHUB_REF_NAME
+      - name: Draft release
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          Compress-Archive dist/winget/* dist/winget-manifests.zip
+          gh release create $env:GITHUB_REF_NAME --draft --verify-tag --generate-notes `
+            dist/ssh-explorer-setup.exe dist/winget-manifests.zip LICENSE THIRD-PARTY-LICENSES.txt
+          if ($LASTEXITCODE) { exit $LASTEXITCODE }

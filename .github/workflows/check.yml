@@ -1,0 +1,33 @@
+# Builds and tests every push and pull request. Also used by release.yml.
+name: Check
+on:
+  push:
+    branches: ['**']
+  pull_request:
+  workflow_call:
+permissions:
+  contents: read
+jobs:
+  check:
+    runs-on: windows-latest
+    timeout-minutes: 40
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          persist-credentials: false
+      - name: Rust
+        run: |
+          rustup update stable --no-self-update
+          rustup default stable
+          rustup component add clippy
+      - name: OpenSSH server (the tests talk to its sftp-server.exe)
+        run: |
+          if (-not (Test-Path C:\Windows\System32\OpenSSH\sftp-server.exe)) {
+            Add-WindowsCapability -Online -Name OpenSSH.Server~~~~0.0.1.0
+          }
+      - name: Build
+        run: ./scripts/build.ps1
+      - name: Lint
+        run: cargo clippy --workspace --all-targets --locked -- -D warnings
+      - name: Test
+        run: cargo test --workspace --locked

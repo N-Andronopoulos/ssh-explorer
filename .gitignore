@@ -1,0 +1,5 @@
+/target
+/dist
+/.idea
+# Working notes, not part of the project
+/docs/superpowers
